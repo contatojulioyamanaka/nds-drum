@@ -3,7 +3,7 @@
 
 int main(void) {
   consoleDemoInit();
-  iprintf("Drum Machine\n");
+  printf("Drum Machine\n");
   while (1) {
     swiWaitForVBlank();
   }
