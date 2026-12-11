@@ -170,19 +170,17 @@ static void frameRect(u16 *fb, int x, int y, int w, int h, u16 c) {
 
 /* Copia somente as linhas alteradas, evitando limpar a VRAM inteira a cada frame. */
 static void copyChangedRows(const u16 *src, u16 *dst) {
-  int first = -1;
   for (int y = 0; y < 192; y++) {
-    bool changed = memcmp(src + y * 256, dst + y * 256, 256 * sizeof(u16)) != 0;
-    if (changed && first < 0) first = y;
-    if (!changed && first >= 0) {
-      dmaCopyWords(3, src + first * 256, dst + first * 256,
-                   (y - first) * 256 * sizeof(u16));
-      first = -1;
-    }
-  }
-  if (first >= 0) {
-    dmaCopyWords(3, src + first * 256, dst + first * 256,
-                 (192 - first) * 256 * sizeof(u16));
+    const u16 *srow = src + y * 256;
+    u16 *drow = dst + y * 256;
+    int left = 0;
+    while (left < 256 && srow[left] == drow[left]) left++;
+    if (left == 256) continue;
+
+    int right = 255;
+    while (right > left && srow[right] == drow[right]) right--;
+    dmaCopyWords(3, srow + left, drow + left,
+                 (right - left + 1) * sizeof(u16));
   }
 }
 
