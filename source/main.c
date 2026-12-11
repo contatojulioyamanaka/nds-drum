@@ -92,7 +92,9 @@ static const u8 font5x7[95][5] = {
 };
 
 /* ---------- estado ---------- */
-static u16 *fbM, *fbS;
+static u16 backM[256 * 192], backS[256 * 192];
+static u16 *fbM = backM, *fbS = backS;
+static u16 *vramM, *vramS;
 static int theme = 0;
 static bool mainOnBottom = true;
 static int focus = 0;
@@ -164,6 +166,29 @@ static void frameRect(u16 *fb, int x, int y, int w, int h, u16 c) {
   fillRect(fb, x, y + h - 1, w, 1, c);
   fillRect(fb, x, y, 1, h, c);
   fillRect(fb, x + w - 1, y, 1, h, c);
+}
+
+/* Copia somente as linhas alteradas, evitando limpar a VRAM inteira a cada frame. */
+static void copyChangedRows(const u16 *src, u16 *dst) {
+  for (int y = 0; y < 192; y++) {
+    const u16 *srow = src + y * 256;
+    u16 *drow = dst + y * 256;
+    int left = 0;
+    while (left < 256 && srow[left] == drow[left]) left++;
+    if (left == 256) continue;
+
+    int right = 255;
+    while (right > left && srow[right] == drow[right]) right--;
+    dmaCopyWords(3, srow + left, drow + left,
+                 (right - left + 1) * sizeof(u16));
+  }
+}
+
+static void presentDiff(void) {
+  /* Renderiza em RAM e só atualiza a VRAM durante o VBlank. */
+  swiWaitForVBlank();
+  copyChangedRows(backM, vramM);
+  copyChangedRows(backS, vramS);
 }
 
 static void text(u16 *fb, int x, int y, const char *s, u16 c) {
@@ -894,8 +919,8 @@ int main(void) {
   vramSetBankC(VRAM_C_SUB_BG);
   int bgm = bgInit(3, BgType_Bmp16, BgSize_B16_256x256, 0, 0);
   int bgs = bgInitSub(3, BgType_Bmp16, BgSize_B16_256x256, 0, 0);
-  fbM = bgGetGfxPtr(bgm);
-  fbS = bgGetGfxPtr(bgs);
+  vramM = bgGetGfxPtr(bgm);
+  vramS = bgGetGfxPtr(bgs);
   lcdMainOnBottom();
   soundEnable();
   keysSetRepeat(14, 4);
@@ -941,8 +966,10 @@ int main(void) {
       if (msgTimer <= 0) { msgTimer = 0; dirtyG = dirtyP = true; }
     }
 
-    if (dirtyG) { dirtyG = false; renderGrid(); }
-    if (dirtyP) { dirtyP = false; renderPanel(); }
+    bool redraw = false;
+    if (dirtyG) { dirtyG = false; renderGrid(); redraw = true; }
+    if (dirtyP) { dirtyP = false; renderPanel(); redraw = true; }
+    if (redraw) presentDiff();
   }
   return 0;
 }
