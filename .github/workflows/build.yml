@@ -3,7 +3,7 @@ on: [push]
 jobs:
   nds:
     runs-on: ubuntu-latest
-    container: skylyrac/blocksds:slim-latest
+    container: skylyrac/blocksds:dev-latest
     env:
       BLOCKSDS: /opt/blocksds/core
     steps:
