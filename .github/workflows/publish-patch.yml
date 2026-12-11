@@ -1,0 +1,44 @@
+name: Publish NDS Flicker Patch
+
+on:
+  push:
+    branches: [ "**" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Generate git diff patch
+        run: |
+          mkdir -p dist
+          git diff HEAD~1 HEAD > dist/nds-flicker-fix.patch || git diff > dist/nds-flicker-fix.patch
+          [ -f flicker-fix.patch ] && cp flicker-fix.patch dist/flicker-fix.patch || true
+
+      - name: Upload patch artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nds-flicker-patch-${{ github.run_number }}
+          path: dist/*.patch
+
+      - name: Publish patch tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="patch-v${{ github.run_number }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f "$TAG"
+          git push -f origin "$TAG"
+          gh release create "$TAG" dist/*.patch \
+            --title "NDS Flicker Patch (${TAG})" \
+            --notes "Patch automatico gerado pelo GitHub Actions para corrigir flicker e tearing na tela do NDS." \
+            --latest || gh release upload "$TAG" dist/*.patch --clobber

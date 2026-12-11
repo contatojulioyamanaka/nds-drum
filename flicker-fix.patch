@@ -1,0 +1,29 @@
+--- a/source/main.c
++++ b/source/main.c
+@@ -420,6 +420,25 @@
+   if (mainOnBottom) lcdMainOnBottom(); else lcdMainOnTop();
+   focus = mainOnBottom ? 0 : 1;
+ }
++
++static void flushFramebuffers(void) {
++  if (fbM) DC_FlushRange(fbM, 256 * 192 * 2);
++  if (fbS) DC_FlushRange(fbS, 256 * 192 * 2);
++}
++
++static void updateUiTimer(void) {
++  if (msgTimer > 0) {
++    msgTimer--;
++    if (msgTimer == 0) {
++      dirtyG = true;
++      dirtyP = true;
++    }
++  }
++}
++
++static void presentFrames(void) {
++  if (!dirtyG && !dirtyP) return;
++  swiWaitForVBlank();
++  if (dirtyG) { renderGrid(); dirtyG = false; }
++  if (dirtyP) { renderPanel(); dirtyP = false; }
++  flushFramebuffers();
++}

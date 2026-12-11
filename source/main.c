@@ -93,6 +93,11 @@ static const u8 font5x7[95][5] = {
 
 /* ---------- estado ---------- */
 static u16 *fbM, *fbS;
+static u16 *vramM, *vramS;
+
+/* Buffers de desenho: 256 x 192 pixels por tela. */
+static u16 backM[256 * 192];
+static u16 backS[256 * 192];
 static int theme = 0;
 static bool mainOnBottom = true;
 static int focus = 0;
@@ -152,6 +157,28 @@ static void fillRect(u16 *fb, int x, int y, int w, int h, u16 c) {
   if (y + h > 192) h = 192 - y;
   if (w <= 0 || h <= 0) return;
   for (int j = y; j < y + h; j++) dmaFillHalfWords(c, fb + j * 256 + x, w * 2);
+}
+
+/*
+ * Compara o buffer desenhado com a VRAM e copia somente
+ * a faixa alterada de cada linha. Isso evita apagar e redesenhar
+ * a tela inteira diretamente enquanto ela está sendo exibida.
+ */
+static void presentDiff(const u16 *src, u16 *dst) {
+  for (int y = 0; y < 192; y++) {
+    const u16 *s = src + y * 256;
+    u16 *d = dst + y * 256;
+    int first = 0;
+    int last = 255;
+
+    while (first < 256 && s[first] == d[first]) first++;
+    if (first == 256) continue;
+
+    while (last > first && s[last] == d[last]) last--;
+
+    memcpy(d + first, s + first,
+           (size_t)(last - first + 1) * sizeof(u16));
+  }
 }
 
 static void rrect(u16 *fb, int x, int y, int w, int h, u16 c) {
@@ -886,6 +913,29 @@ static void swapScreens(void) {
   focus = mainOnBottom ? 0 : 1;
 }
 
+static void flushFramebuffers(void) {
+  if (fbM) DC_FlushRange(fbM, 256 * 192 * 2);
+  if (fbS) DC_FlushRange(fbS, 256 * 192 * 2);
+}
+
+static void updateUiTimer(void) {
+  if (msgTimer > 0) {
+    msgTimer--;
+    if (msgTimer == 0) {
+      dirtyG = true;
+      dirtyP = true;
+    }
+  }
+}
+
+static void presentFrames(void) {
+  if (!dirtyG && !dirtyP) return;
+  swiWaitForVBlank();
+  if (dirtyG) { renderGrid(); dirtyG = false; }
+  if (dirtyP) { renderPanel(); dirtyP = false; }
+  flushFramebuffers();
+}
+
 /* ---------- main ---------- */
 int main(void) {
   videoSetMode(MODE_5_2D);
@@ -894,8 +944,14 @@ int main(void) {
   vramSetBankC(VRAM_C_SUB_BG);
   int bgm = bgInit(3, BgType_Bmp16, BgSize_B16_256x256, 0, 0);
   int bgs = bgInitSub(3, BgType_Bmp16, BgSize_B16_256x256, 0, 0);
-  fbM = bgGetGfxPtr(bgm);
-  fbS = bgGetGfxPtr(bgs);
+  vramM = bgGetGfxPtr(bgm);
+  vramS = bgGetGfxPtr(bgs);
+
+  fbM = backM;
+  fbS = backS;
+
+  memset(backM, 0, sizeof backM);
+  memset(backS, 0, sizeof backS);
   lcdMainOnBottom();
   soundEnable();
   keysSetRepeat(14, 4);
@@ -941,8 +997,17 @@ int main(void) {
       if (msgTimer <= 0) { msgTimer = 0; dirtyG = dirtyP = true; }
     }
 
-    if (dirtyG) { dirtyG = false; renderGrid(); }
-    if (dirtyP) { dirtyP = false; renderPanel(); }
+    if (dirtyG) {
+      dirtyG = false;
+      renderGrid();
+      presentDiff(fbM, vramM);
+    }
+
+    if (dirtyP) {
+      dirtyP = false;
+      renderPanel();
+      presentDiff(fbS, vramS);
+    }
   }
   return 0;
 }
