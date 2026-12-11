@@ -1,5 +1,5 @@
-.RECIPEPREFIX = >
 include $(DEVKITARM)/ds_rules
+.RECIPEPREFIX = >
 TARGET := drum
 LN := $(DEVKITPRO)/libnds
 CFLAGS := -O2 -Wall -march=armv5te -mtune=arm946e-s -mthumb -mthumb-interwork -DARM9 -I$(LN)/include
