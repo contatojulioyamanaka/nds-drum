@@ -4,10 +4,15 @@ jobs:
   nds:
     runs-on: ubuntu-latest
     container: skylyrac/blocksds:dev-latest
-    env:
-      BLOCKSDS: /opt/blocksds/core
     steps:
       - uses: actions/checkout@v4
+      - name: Diagnostico
+        run: |
+          echo "BLOCKSDS=$BLOCKSDS"
+          ls /opt/blocksds || true
+          ls /opt/blocksds/core || true
+          ls /opt/blocksds/core/sys/crts || true
+          ls /opt/wonderful || true
       - run: make
       - uses: actions/upload-artifact@v4
         with:
