@@ -1,0 +1,14 @@
+name: build
+on: [push]
+jobs:
+  nds:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm
+    steps:
+      - uses: actions/checkout@v4
+      - run: dkp-pacman -S --noconfirm libfat-nds
+      - run: make
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drum
+          path: "*.nds"
